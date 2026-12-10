@@ -483,6 +483,12 @@ body.in-sushi #hud .hint,body.in-sushi #hud #joy,body.in-sushi #hud #viewbar{
       <article class="page scroll" id="b-page" style="display:none"></article>
     </div>
   </section>
+  <!-- Sealed bedside letter: date is visible, the contents remain locked. -->
+  <section class="sheet talk" id="sheet-sealed-note" aria-label="Sealed letter">
+    <button class="x" data-close aria-label="Close">&#10005;</button>
+    <div class="hi">A sealed letter</div>
+    <p style="font-size:clamp(22px,4vw,32px);line-height:1.45;text-align:center">Open on 27 July, 2027</p>
+  </section>
   <!-- talk -->
   <section class="sheet talk" id="sheet-talk" aria-label="Call me">
     <button class="x" data-close aria-label="Close">&#10005;</button>
@@ -944,18 +950,34 @@ const BX=.1, BZ0=1.35, BZ1=HZ-.06, bedTop=.6;
   [[-.65,0],[.65,0]].forEach(p=>{ const m=sph(.5,pw,p[0],.86,BZ1-.52,g,1.05,.28,.62); m.rotation.x=-.25; });
   [[-.55,.06],[.55,-.06]].forEach(p=>{ const m=sph(.4,mats.rose,p[0],.93,BZ1-.86,g,1,.3,.66); m.rotation.set(-.42,p[1],0); });
   sph(.26,mats.gold.clone(),0,.9,BZ1-1.1,g,1,.42,.8).material=M(0xe9c98f,{roughness:1,map:texLinen});
-  // Sealed letter on the bed: decorative and deliberately non-interactive.
-  const sealedNoteTex=canvasTex(768,440,(ctx,w,h)=>{
-    ctx.fillStyle='#f7ead5';ctx.fillRect(0,0,w,h);
-    ctx.strokeStyle='#b79565';ctx.lineWidth=12;ctx.strokeRect(22,22,w-44,h-44);
-    ctx.fillStyle='#6d4537';ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.font='600 49px Georgia';ctx.fillText('Open on July 27, 2027',w/2,h/2);
+  // A sealed, folded envelope (not a flat sheet). The underlying letter stays inaccessible.
+  const envelope=new T.Group();
+  envelope.position.set(-.37,.84,BZ0+.73);
+  envelope.rotation.y=-.12;
+  g.add(envelope);
+  const envelopePaper=M(0xf2debd,{roughness:.94,side:T.DoubleSide});
+  const envelopeFold=M(0xe1c49b,{roughness:.96,side:T.DoubleSide});
+  const envelopeEdge=M(0xc59f76,{roughness:.93,side:T.DoubleSide});
+  rbox(1.14,.055,.70,.025,envelopePaper,0,0,0,envelope);
+  function envelopeTriangle(points,material,height){
+    const geom=new T.BufferGeometry();
+    geom.setAttribute('position',new T.Float32BufferAttribute(points.flatMap(p=>[p[0],height,p[1]]),3));
+    geom.setIndex([0,1,2]);geom.computeVertexNormals();
+    const mesh=new T.Mesh(geom,material);envelope.add(mesh);return mesh;
+  }
+  envelopeTriangle([[-.56,-.33],[-.56,.33],[0,0]],envelopeFold,.036);
+  envelopeTriangle([[.56,-.33],[.56,.33],[0,0]],envelopeFold,.038);
+  envelopeTriangle([[-.55,.33],[.55,.33],[0,-.045]],envelopeEdge,.044);
+  const waxSeal=new T.Mesh(new T.CylinderGeometry(.098,.098,.018,24),M(0x9e3f50,{roughness:.55,metalness:.1}));
+  waxSeal.position.set(0,.060,-.035);waxSeal.castShadow=true;envelope.add(waxSeal);
+  const waxMark=canvasTex(128,128,(ctx,w,h)=>{
+    ctx.clearRect(0,0,w,h);ctx.fillStyle='#e6b6a2';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font='italic 88px Georgia';ctx.fillText('E',w/2,h/2+5);
   });
-  const sealedNote=new T.Mesh(new T.PlaneGeometry(1.45,.83),new T.MeshStandardMaterial({map:sealedNoteTex,roughness:.96,side:T.DoubleSide}));
-  sealedNote.rotation.x=-Math.PI/2;
-  sealedNote.rotation.z=.10;
-  sealedNote.position.set(-.37,.805,BZ0+.73);
-  sealedNote.receiveShadow=true;g.add(sealedNote);
+  const waxLetter=new T.Mesh(new T.PlaneGeometry(.14,.14),new T.MeshBasicMaterial({map:waxMark,transparent:true,side:T.DoubleSide}));
+  waxLetter.rotation.x=-Math.PI/2;waxLetter.position.set(0,.074,-.035);envelope.add(waxLetter);
+  // Clickable envelope body; the same action is also available from its floating label.
+  hit('sealed-note',1.25,.25,.83,-.37,.84,BZ0+.73,g);
   collide(BX-1.4,BX+1.4,BZ0-.02,HZ);
 })();
 
@@ -1367,6 +1389,7 @@ const labelDefs=[
   {id:'phone',text:'Use the phone',pos:new T.Vector3(.55,deskTop+.2,-4.78),action:'phone'},
   {id:'activities',text:'Activities',pos:new T.Vector3(-2.95,1.02,4.55),action:'activities',cls:'talk'},
   {id:'calendar',text:'Days apart',pos:new T.Vector3(2.95,1.0,4.85),action:'calendar'},
+  {id:'sealed-note',text:'Sealed letter',pos:new T.Vector3(-.37,1.37,BZ0+.73),action:'sealed-note'},
   {id:'window',text:'Look outside',pos:new T.Vector3(HX-.15,WY1-.25,WZC),action:'window',side:'E'},
 ];
 labelDefs.forEach(d=>{ const el=document.createElement('button'); el.className='label '+(d.cls||''); el.innerHTML=(d.cls?'':'<span class="dot"></span>')+d.text;
@@ -1397,6 +1420,7 @@ function act(a){
   else if(a==='books'){ faceTo(-1.2,-HZ); openBooks(); }
   else if(a.indexOf('book:')===0){ faceTo(-1.2,-HZ); openBooks(a.slice(5)); }
   else if(a==='photos'){ openBooks('photos'); }
+  else if(a==='sealed-note'){ trackRoom('sealed_letter_select'); openSheet('sheet-sealed-note'); }
   else if(a==='activities'){ trackRoom('activities_open'); openSheet('sheet-activities'); }
   else if(a==='places'){ trackRoom('places_open'); $('places-coming-soon').style.display='none'; openSheet('sheet-places'); }
   else if(a==='calendar'){ faceTo(2.95,4.85); openCalendar(); }
