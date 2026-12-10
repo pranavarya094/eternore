@@ -497,11 +497,12 @@ body.in-sushi #hud .hint,body.in-sushi #hud #joy,body.in-sushi #hud #viewbar{
     <div class="acts-head">
       <div class="acts-eyebrow">Interactive</div>
       <h2 class="acts-title">Activities</h2>
-      <p class="acts-note">Pick a moment and step into it. Each one takes you out of the room and into a new place together. When you are done, you come right back here.</p>
+      <p class="acts-note">These moments are no longer available.</p>
     </div>
     <div class="acts-list">
       <button type="button" class="act-card" id="start-forest-walk"><span class="act-ico">🌿</span><span class="act-tx"><b>Let's go for a walk</b><i>A forest path, hand in hand</i></span><span class="act-go">Enter &#10022;</span></button>
       <button type="button" class="act-card" id="start-cuddle-sleep"><span class="act-ico">🌙</span><span class="act-tx"><b>Let's cuddle and sleep</b><i>Under the blanket, the room turns to night</i></span><span class="act-go">Enter &#9825;</span></button>
+      <p id="activity-unavailable" role="status" aria-live="polite" hidden style="margin:20px auto 0;text-align:center;color:#ffced9;font:italic 20px Georgia,serif">This is no longer available</p>
     </div>
   </section>
   <!-- door / places still in progress -->
@@ -943,6 +944,18 @@ const BX=.1, BZ0=1.35, BZ1=HZ-.06, bedTop=.6;
   [[-.65,0],[.65,0]].forEach(p=>{ const m=sph(.5,pw,p[0],.86,BZ1-.52,g,1.05,.28,.62); m.rotation.x=-.25; });
   [[-.55,.06],[.55,-.06]].forEach(p=>{ const m=sph(.4,mats.rose,p[0],.93,BZ1-.86,g,1,.3,.66); m.rotation.set(-.42,p[1],0); });
   sph(.26,mats.gold.clone(),0,.9,BZ1-1.1,g,1,.42,.8).material=M(0xe9c98f,{roughness:1,map:texLinen});
+  // Sealed letter on the bed: decorative and deliberately non-interactive.
+  const sealedNoteTex=canvasTex(768,440,(ctx,w,h)=>{
+    ctx.fillStyle='#f7ead5';ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#b79565';ctx.lineWidth=12;ctx.strokeRect(22,22,w-44,h-44);
+    ctx.fillStyle='#6d4537';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font='600 49px Georgia';ctx.fillText('Open on July 27, 2027',w/2,h/2);
+  });
+  const sealedNote=new T.Mesh(new T.PlaneGeometry(1.45,.83),new T.MeshStandardMaterial({map:sealedNoteTex,roughness:.96,side:T.DoubleSide}));
+  sealedNote.rotation.x=-Math.PI/2;
+  sealedNote.rotation.z=.10;
+  sealedNote.position.set(-.37,.805,BZ0+.73);
+  sealedNote.receiveShadow=true;g.add(sealedNote);
   collide(BX-1.4,BX+1.4,BZ0-.02,HZ);
 })();
 
@@ -1095,8 +1108,8 @@ const guyParts={};
   // contact shadow
   const st=canvasTex(128,128,(g,w,h)=>{ const r=g.createRadialGradient(64,64,4,64,64,62); r.addColorStop(0,'rgba(20,8,12,.5)'); r.addColorStop(1,'rgba(20,8,12,0)'); g.fillStyle=r; g.fillRect(0,0,w,h); });
   const blob=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:st,transparent:true,depthWrite:false})); blob.rotation.x=-Math.PI/2; blob.position.y=.02; guy.add(blob);
-  hit('talk',.7,1.85,.7,0,1.1,0,guy);
-  collide(HX-.8,HX,-.05,.78);
+  // The man is preserved in the code for possible restoration, but hidden from the room.
+  guy.visible=false;
 })();
 
 /* ---- phone on the desk ---- */
@@ -1355,7 +1368,6 @@ const labelDefs=[
   {id:'activities',text:'Activities',pos:new T.Vector3(-2.95,1.02,4.55),action:'activities',cls:'talk'},
   {id:'calendar',text:'Days apart',pos:new T.Vector3(2.95,1.0,4.85),action:'calendar'},
   {id:'window',text:'Look outside',pos:new T.Vector3(HX-.15,WY1-.25,WZC),action:'window',side:'E'},
-  {id:'talk',text:'want to talk?',pos:new T.Vector3(HX-.55,1.82,.35),action:'talk',cls:'talk',side:'E'}
 ];
 labelDefs.forEach(d=>{ const el=document.createElement('button'); el.className='label '+(d.cls||''); el.innerHTML=(d.cls?'':'<span class="dot"></span>')+d.text;
   el.addEventListener('click',ev=>{ ev.stopPropagation(); act(d.action); }); $('labels').appendChild(el); d.el=el; });
@@ -1385,7 +1397,6 @@ function act(a){
   else if(a==='books'){ faceTo(-1.2,-HZ); openBooks(); }
   else if(a.indexOf('book:')===0){ faceTo(-1.2,-HZ); openBooks(a.slice(5)); }
   else if(a==='photos'){ openBooks('photos'); }
-  else if(a==='talk'){ faceTo(guy.position.x,guy.position.z); trackRoom('talk_open'); openSheet('sheet-talk'); }
   else if(a==='activities'){ trackRoom('activities_open'); openSheet('sheet-activities'); }
   else if(a==='places'){ trackRoom('places_open'); $('places-coming-soon').style.display='none'; openSheet('sheet-places'); }
   else if(a==='calendar'){ faceTo(2.95,4.85); openCalendar(); }
@@ -2137,7 +2148,7 @@ function leaveForestWalk(){
   renderer.setPixelRatio(forestOriginalPixelRatio);renderer.setSize(innerWidth,innerHeight,false);
   canvas.focus();
 }
-$('start-forest-walk').addEventListener('click',startForestWalk);
+$('start-forest-walk').addEventListener('click',showActivityUnavailable);
 $('forest-return').addEventListener('click',leaveForestWalk);
 // Desktop drag and touch-drag on the scene itself can both move the pair.
 canvas.addEventListener('pointerdown',e=>{
@@ -2350,6 +2361,11 @@ function updateForest(dt,t){
 }
 
 
+function showActivityUnavailable(){
+  $('activity-unavailable').hidden=false;
+  trackRoom('activity_unavailable');
+}
+
 /* ─── CUDDLE & SLEEP: bedside scene, reversible on waking ─── */
 let sleepState=null;
 function makeSleepingScene(){
@@ -2502,7 +2518,7 @@ function updateCuddleSleep(dt,t){
   label.style.left=clamp((point.x*.5+.5)*innerWidth,55,innerWidth-55)+'px';
   label.style.top=clamp((-point.y*.5+.5)*innerHeight-50,90,innerHeight-120)+'px';
 }
-$('start-cuddle-sleep').addEventListener('click',startCuddleSleep);
+$('start-cuddle-sleep').addEventListener('click',showActivityUnavailable);
 $('sleep-wake').addEventListener('click',wakeFromCuddle);
 
 
